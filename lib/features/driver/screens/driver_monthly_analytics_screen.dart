@@ -196,6 +196,11 @@ class _DriverMonthlyAnalyticsScreenState
         ? totalEarnings / totalDistance
         : 0;
     final avgFuelCostPerKm = totalDistance > 0 ? totalFuel / totalDistance : 0;
+    final totalPassengers = DriverOperationsLog.passengersBetween(
+      _selectedMonth,
+      _selectedMonthEnd,
+    );
+    final daysInMonth = _selectedMonthEnd.day;
 
     final bestDay = entries.reduce(
       (a, b) => a.netIncome >= b.netIncome ? a : b,
@@ -255,6 +260,30 @@ class _DriverMonthlyAnalyticsScreenState
                 iconBg: AppColors.settingsTileBg,
                 iconColor: AppColors.settingsIconColor,
                 icon: Icons.route_rounded,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _StatTile(
+                label: 'Total Passengers',
+                value: '$totalPassengers',
+                iconBg: const Color(0xFFE8F5E9),
+                iconColor: const Color(0xFF2E7D32),
+                icon: Icons.people_alt_rounded,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _StatTile(
+                label: 'Avg Passengers / Day',
+                value: (totalPassengers / daysInMonth).toStringAsFixed(1),
+                iconBg: const Color(0xFFE8F5E9),
+                iconColor: const Color(0xFF2E7D32),
+                icon: Icons.groups_rounded,
               ),
             ),
           ],

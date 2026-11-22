@@ -14,7 +14,6 @@ import TripHistoryPage from './pages/TripHistoryPage';
 import PassengerMonitoringPage from './pages/PassengerMonitoringPage';
 import PassengerLiveMapPage from './pages/PassengerLiveMapPage';
 import IncidentReportsPage from './pages/IncidentReportsPage';
-import ReportsPage from './pages/ReportsPage';
 import SettingsPage from './pages/SettingsPage';
 import AppContentPage from './pages/AppContentPage';
 import OperationsPage from './pages/OperationsPage';
@@ -159,14 +158,6 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <IncidentReportsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/reports"
-            element={
-              <ProtectedRoute roles={NOT_OPERATOR}>
-                <ReportsPage />
               </ProtectedRoute>
             }
           />

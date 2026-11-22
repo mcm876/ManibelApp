@@ -82,6 +82,11 @@ class DriverOperationsLog {
   static const _kPrefsKey = 'driver_operations_log_v1';
 
   static final Map<String, DriverOperationsEntry> _byDateKey = {};
+
+  /// Passengers carried per calendar day (app + manual counts from the
+  /// driver's trips), keyed like [_byDateKey]. Comes from the backend only;
+  /// independent of whether the day has a Daily Operations entry.
+  static final Map<String, int> _passengersByDateKey = {};
   static bool _loaded = false;
 
   /// Whether the most recent [syncFromBackend] failed (offline, server
@@ -195,6 +200,7 @@ class DriverOperationsLog {
 
       await _persist();
       hasSyncedOnce = true;
+      await _syncPassengers(token, days);
     } catch (_) {
       // Keep whatever's cached locally — but remember the fetch failed, so
       // a day missing from the cache isn't reported as genuinely empty.
@@ -202,11 +208,42 @@ class DriverOperationsLog {
     }
   }
 
+  /// Best-effort fetch of per-day passenger counts; a failure just leaves the
+  /// previous counts in place.
+  static Future<void> _syncPassengers(String token, int days) async {
+    try {
+      final response = await ApiClient.get('/api/driver/daily-passengers?days=$days', token: token);
+      final raw = response['days'] as List<dynamic>? ?? const [];
+      _passengersByDateKey.clear();
+      for (final j in raw) {
+        final map = j as Map<String, dynamic>;
+        final d = DateTime.parse(map['date'] as String);
+        _passengersByDateKey[_keyFor(d)] = (map['passengers'] as num).toInt();
+      }
+    } catch (_) {}
+  }
+
+  /// Passengers carried on [date] (0 if none/unknown).
+  static int passengersFor(DateTime date) => _passengersByDateKey[_keyFor(date)] ?? 0;
+
+  /// Total passengers between [start] and [end], inclusive.
+  static int passengersBetween(DateTime start, DateTime end) {
+    var total = 0;
+    var d = DateTime(start.year, start.month, start.day);
+    final last = DateTime(end.year, end.month, end.day);
+    while (!d.isAfter(last)) {
+      total += passengersFor(d);
+      d = DateTime(d.year, d.month, d.day + 1);
+    }
+    return total;
+  }
+
   /// Empties the in-memory cache and sync flags — tests only, so one test's
   /// logged days can't leak into the next.
   @visibleForTesting
   static void resetForTesting() {
     _byDateKey.clear();
+    _passengersByDateKey.clear();
     _loaded = false;
     lastSyncFailed = false;
     hasSyncedOnce = false;

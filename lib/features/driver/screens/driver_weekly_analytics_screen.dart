@@ -215,6 +215,10 @@ class _DriverWeeklyAnalyticsScreenState
         ? totalEarnings / totalDistance
         : 0;
     final avgFuelCostPerKm = totalDistance > 0 ? totalFuel / totalDistance : 0;
+    final totalPassengers = DriverOperationsLog.passengersBetween(
+      DateTime(windowEnd.year, windowEnd.month, windowEnd.day - 6),
+      windowEnd,
+    );
 
     // Build the 7 calendar days in the selected window, oldest first,
     // matching a logged entry to each day where one exists.
@@ -281,6 +285,56 @@ class _DriverWeeklyAnalyticsScreenState
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _StatTile(
+                label: 'Total Passengers',
+                value: '$totalPassengers',
+                iconBg: const Color(0xFFE8F5E9),
+                iconColor: const Color(0xFF2E7D32),
+                icon: Icons.people_alt_rounded,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _StatTile(
+                label: 'Avg Passengers / Day',
+                value: (totalPassengers / 7).toStringAsFixed(1),
+                iconBg: const Color(0xFFE8F5E9),
+                iconColor: const Color(0xFF2E7D32),
+                icon: Icons.groups_rounded,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        const Text(
+          'Passengers by Day',
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE1E4E8)),
+          ),
+          child: Column(
+            children: [
+              for (var i = 0; i < days.length; i++) ...[
+                if (i > 0) const Divider(height: 20),
+                _SummaryRow(
+                  label: '${_weekdayLabels[days[i].weekday - 1]}, ${_formatShort(days[i])}',
+                  value: '${DriverOperationsLog.passengersFor(days[i])}',
+                ),
+              ],
+            ],
+          ),
         ),
         const SizedBox(height: 20),
         const Text(

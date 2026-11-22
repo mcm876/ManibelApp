@@ -5,6 +5,7 @@ import { SectionHeader } from '../components/Card';
 import { StatCardSkeleton, TableSkeleton } from '../components/Skeleton';
 import { PaginationControls } from '../components/PaginationControls';
 import { VerificationBadge, type VerificationStatus } from '../components/VerificationBadge';
+import { ExportCsvButton } from '../components/ExportCsvButton';
 import { CommuterDetailPanel } from '../components/CommuterDetailPanel';
 import { apiClient, ApiError } from '../lib/apiClient';
 import { usePolling } from '../lib/usePolling';
@@ -158,7 +159,10 @@ export default function CommutersPage() {
 
   return (
     <DashboardLayout title="Commuters">
-      <p className="text-sm text-gray-500">Manage commuter accounts on ManibelApp.</p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-gray-500">Manage commuter accounts on ManibelApp.</p>
+        <ExportCsvButton kind="commuters" />
+      </div>
 
       {stats ? (
         <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">

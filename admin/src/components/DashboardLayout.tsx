@@ -225,7 +225,6 @@ const navItems: NavItem[] = [
   { to: '/id-verification', label: 'ID Verification', icon: BadgeCheckIcon, end: false, groupStart: false, roles: NOT_OPERATOR },
   { to: '/incident-reports', label: 'Incident Reports', icon: AlertIcon, end: false, groupStart: false },
   { to: '/fleet-reports', label: 'Fleet Reports', icon: ReportIcon, end: false, groupStart: true },
-  { to: '/reports', label: 'Earnings Log Report', icon: ReportIcon, end: false, groupStart: false, roles: NOT_OPERATOR },
   { to: '/app-content', label: 'IDs & Hotlines', icon: ListIcon, end: false, groupStart: false, roles: ADMIN_LEVEL },
   { to: '/settings', label: 'Settings', icon: GearIcon, end: false, groupStart: false },
 ];

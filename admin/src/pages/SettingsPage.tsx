@@ -253,7 +253,6 @@ function RoleBadge({ role }: { role: AdminRole }) {
 
 const ASSIGNABLE_ROLES: { value: Exclude<AdminRole, 'MAIN_ADMIN'>; label: string; help: string }[] = [
   { value: 'ADMIN', label: 'Admin', help: 'Full access to the dashboard.' },
-  { value: 'OPERATOR', label: 'Operator', help: 'Manages only the drivers and jeepneys assigned to them.' },
   { value: 'MANIBELA', label: 'MANIBELA', help: 'Association-level monitoring and review; mostly read-only.' },
 ];
 

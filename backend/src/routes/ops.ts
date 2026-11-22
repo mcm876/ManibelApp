@@ -1,3 +1,4 @@
+import { passengerStats } from '../lib/passengerStats';
 import { Router } from 'express';
 import type { Request } from 'express';
 import { Prisma } from '@prisma/client';
@@ -634,25 +635,6 @@ router.delete('/assignments/:id', async (req, res, next) => {
 // ---------------------------------------------------------------------------
 // TRIPS & OCCUPANCY
 // ---------------------------------------------------------------------------
-async function passengerStats(tripIds: string[]) {
-  if (tripIds.length === 0) return new Map<string, { appServed: number; manualServed: number }>();
-  const [app, manual] = await Promise.all([
-    prisma.$queryRaw<{ tripId: string; served: bigint }[]>`
-      SELECT "tripId", COALESCE(SUM(COALESCE("riders", 1)), 0) AS served
-      FROM "TripBoarding" WHERE "tripId" IN (${Prisma.join(tripIds)}) AND "status" <> 'CANCELLED' GROUP BY "tripId"`,
-    prisma.$queryRaw<{ tripId: string; served: bigint }[]>`
-      SELECT "tripId",
-             COALESCE(SUM(CASE WHEN "delta" = 1 AND "undoOfId" IS NULL THEN 1
-                               WHEN "delta" = -1 AND "undoOfId" IS NOT NULL THEN -1 ELSE 0 END), 0) AS served
-      FROM "ManualPassengerAdjustment" WHERE "tripId" IN (${Prisma.join(tripIds)}) GROUP BY "tripId"`,
-  ]);
-  const out = new Map<string, { appServed: number; manualServed: number }>();
-  for (const id of tripIds) out.set(id, { appServed: 0, manualServed: 0 });
-  for (const r of app) out.get(r.tripId)!.appServed = Number(r.served);
-  for (const r of manual) out.get(r.tripId)!.manualServed = Number(r.served);
-  return out;
-}
-
 async function tripScope(req: Request): Promise<Prisma.TripWhereInput> {
   if (!isOperator(req)) return {};
   const ids = (await visibleDriverIds(req)) ?? [];
@@ -1124,13 +1106,8 @@ router.get('/audit', async (req, res, next) => {
 });
 
 // ---------------------------------------------------------------------------
-// REPORTS — daily / monthly operations with passenger counts and the three
-// kinds of earnings kept apart:
-//   driverReported : what the driver typed into their Daily Operations log
-//   estimated      : passengers x a configured fare. Only an estimate, and
-//                    null unless admins configure a fare — it is NOT income
-//   verified       : confirmed by an authorized reviewer against the actual
-//                    collection/remittance
+// REPORTS — daily / monthly operations with passenger counts. Earnings are
+// deliberately NOT included: they are shown only to the driver in the app.
 // ---------------------------------------------------------------------------
 const reportQuery = z.object({
   period: z.enum(['day', 'month']).default('day'),
@@ -1159,8 +1136,6 @@ router.get('/reports', async (req, res, next) => {
   try {
     const q = reportQuery.parse(req.query);
     const range = reportRange(q.period, q.date);
-    const settings = await getSettings();
-    const fare = settings.estimatedFarePerPassenger as number | null;
 
     const trips = await prisma.trip.findMany({
       where: { AND: [await tripScope(req), { startedAt: { gte: range.start, lt: range.end } }] },
@@ -1192,15 +1167,6 @@ router.get('/reports', async (req, res, next) => {
         totalPassengers: s.appServed + s.manualServed,
         peakOccupancy: t.peakOccupancy,
       };
-    });
-
-    // Earnings — one log per driver per day; scoped drivers only.
-    const logs = await prisma.driverDailyLog.findMany({
-      where: {
-        driverId: { in: reportDriverIds },
-        date: { gte: new Date(`${range.days[0]}T00:00:00Z`), lte: new Date(`${range.days[range.days.length - 1]}T00:00:00Z`) },
-      },
-      orderBy: { date: 'asc' },
     });
 
     const perDriver = new Map<
@@ -1237,8 +1203,6 @@ router.get('/reports', async (req, res, next) => {
     });
 
     const totalPassengers = tripRows.reduce((n, r) => n + r.totalPassengers, 0);
-    const driverReported = logs.reduce((n, l) => n + l.earnings, 0);
-    const verifiedLogs = logs.filter((l) => l.verifiedEarnings !== null);
 
     res.json({
       period: q.period,
@@ -1253,16 +1217,6 @@ router.get('/reports', async (req, res, next) => {
         incidents,
         complaints,
       },
-      earnings: {
-        driverReported,
-        driverReportedLogs: logs.length,
-        // Never presented as income — only a passenger-count x configured fare.
-        estimated: fare === null ? null : Math.round(totalPassengers * fare * 100) / 100,
-        estimatedFare: fare,
-        verified: verifiedLogs.length ? verifiedLogs.reduce((n, l) => n + (l.verifiedEarnings ?? 0), 0) : null,
-        verifiedLogs: verifiedLogs.length,
-        unverifiedLogs: logs.length - verifiedLogs.length,
-      },
       drivers: [...perDriver.values()].map((d) => ({
         ...d,
         daysOperated: d.daysOperated.size,
@@ -1276,46 +1230,11 @@ router.get('/reports', async (req, res, next) => {
           reasons: nonOp.filter((n) => n.driverId === id).map((n) => ({ date: formatDateOnly(n.date), reason: n.reason })),
         })),
       trips: tripRows,
-      earningsLogs: logs.map((l) => ({
-        id: l.id,
-        date: formatDateOnly(l.date),
-        driverId: l.driverId,
-        driverName: dn.get(l.driverId)?.fullName ?? 'Unknown',
-        driverReported: l.earnings,
-        verified: l.verifiedEarnings,
-        verificationNote: l.verificationNote,
-      })),
     });
   } catch (err) {
     next(err);
   }
 });
 
-router.post('/earnings/:logId/verify', async (req, res, next) => {
-  try {
-    if (!can(req, FLEET_WRITERS)) return deny(res);
-    const body = z.object({ verifiedEarnings: z.number().finite().min(0).max(10_000_000), note: z.string().trim().max(500).optional() }).parse(req.body);
-    const log = await prisma.driverDailyLog.findUnique({ where: { id: idParam(req, 'logId') } });
-    if (!log || !(await scopedDriver(req, log.driverId))) {
-      res.status(404).json({ error: 'Earnings record not found.' });
-      return;
-    }
-    await prisma.driverDailyLog.update({
-      where: { id: log.id },
-      data: { verifiedEarnings: body.verifiedEarnings, verifiedById: req.staff!.id, verifiedAt: new Date(), verificationNote: body.note ?? null },
-    });
-    await writeAudit({
-      actorType: 'admin',
-      actorId: req.staff!.id,
-      action: 'EARNINGS_VERIFIED',
-      targetType: 'daily-log',
-      targetId: log.id,
-      details: { driverReported: log.earnings, verified: body.verifiedEarnings },
-    });
-    res.json({ ok: true });
-  } catch (err) {
-    next(err);
-  }
-});
 
 export default router;

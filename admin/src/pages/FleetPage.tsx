@@ -61,20 +61,12 @@ interface DriversResponse {
   totalDrivers: number;
   totalPages: number;
 }
-interface Operator {
-  id: string;
-  fullName: string;
-  email: string;
-  isActive: boolean;
-}
 
 // ---------------------------------------------------------------- modals
 
-function AddVehicleModal({ operators, onClose, onDone }: { operators: Operator[] | null; onClose: () => void; onDone: () => void }) {
-  const { admin } = useAuth();
+function AddVehicleModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [plate, setPlate] = useState('');
   const [capacity, setCapacity] = useState('');
-  const [operatorId, setOperatorId] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -87,7 +79,6 @@ function AddVehicleModal({ operators, onClose, onDone }: { operators: Operator[]
       await apiClient.post('/api/admin/ops/vehicles', {
         plateNumber: plate,
         seatingCapacity: capacity.trim() ? Number(capacity) : null,
-        ...(operatorId ? { operatorId } : {}),
       });
       onDone();
     } catch (err) {
@@ -112,19 +103,6 @@ function AddVehicleModal({ operators, onClose, onDone }: { operators: Operator[]
             whether this counts seated passengers only.)
           </p>
         </div>
-        {isAdminLevel(admin?.role) && (
-          <div>
-            <label className="block text-sm font-medium text-gray-700">Operator</label>
-            <select value={operatorId} onChange={(e) => setOperatorId(e.target.value)} className={inputClass}>
-              <option value="">Unassigned</option>
-              {operators?.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.fullName}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
         {error && <p className="text-sm font-medium text-brand-red">{error}</p>}
         <ModalActions onCancel={onClose} submitLabel="Add jeepney" submitting={submitting} />
       </form>
@@ -132,10 +110,8 @@ function AddVehicleModal({ operators, onClose, onDone }: { operators: Operator[]
   );
 }
 
-function EditVehicleModal({ vehicle, operators, onClose, onDone }: { vehicle: VehicleRow; operators: Operator[] | null; onClose: () => void; onDone: () => void }) {
-  const { admin } = useAuth();
+function EditVehicleModal({ vehicle, onClose, onDone }: { vehicle: VehicleRow; onClose: () => void; onDone: () => void }) {
   const [capacity, setCapacity] = useState(vehicle.seatingCapacity?.toString() ?? '');
-  const [operatorId, setOperatorId] = useState(vehicle.operatorId ?? '');
   const [isActive, setIsActive] = useState(vehicle.isActive);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -148,7 +124,6 @@ function EditVehicleModal({ vehicle, operators, onClose, onDone }: { vehicle: Ve
     try {
       const body: Record<string, unknown> = { isActive };
       if (capacity.trim()) body.seatingCapacity = Number(capacity);
-      if (isAdminLevel(admin?.role)) body.operatorId = operatorId || null;
       await apiClient.patch(`/api/admin/ops/vehicles/${vehicle.id}`, body);
       onDone();
     } catch (err) {
@@ -165,19 +140,6 @@ function EditVehicleModal({ vehicle, operators, onClose, onDone }: { vehicle: Ve
           <label className="block text-sm font-medium text-gray-700">Registered seating capacity</label>
           <input type="number" min={1} max={100} required value={capacity} onChange={(e) => setCapacity(e.target.value)} className={inputClass} />
         </div>
-        {isAdminLevel(admin?.role) && (
-          <div>
-            <label className="block text-sm font-medium text-gray-700">Operator</label>
-            <select value={operatorId} onChange={(e) => setOperatorId(e.target.value)} className={inputClass}>
-              <option value="">Unassigned</option>
-              {operators?.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.fullName}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
         <label className="flex items-center gap-2 text-sm text-gray-700">
           <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
           Active (uncheck to retire this jeepney)
@@ -356,7 +318,7 @@ function LiftModal({ restriction, driverName, onClose, onDone }: { restriction: 
 
 // ---------------------------------------------------------------- tabs
 
-function JeepneysTab({ operators }: { operators: Operator[] | null }) {
+function JeepneysTab() {
   const { admin } = useAuth();
   const canWrite = canManageFleet(admin?.role);
   const [data, setData] = useState<VehiclesResponse | null>(null);
@@ -430,7 +392,6 @@ function JeepneysTab({ operators }: { operators: Operator[] | null }) {
               <tr>
                 <th className="px-4 py-3">Plate</th>
                 <th className="px-4 py-3">Seating capacity</th>
-                <th className="px-4 py-3">Operator</th>
                 <th className="px-4 py-3">Assigned drivers</th>
                 <th className="px-4 py-3">Status</th>
                 {canWrite && <th className="px-4 py-3">Actions</th>}
@@ -447,7 +408,6 @@ function JeepneysTab({ operators }: { operators: Operator[] | null }) {
                       <span className="rounded-full bg-status-warning-bg px-2.5 py-0.5 text-xs font-semibold text-status-warning">Not set</span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-gray-600">{v.operatorName ?? '—'}</td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-1.5">
                       {v.assignedDrivers.length === 0 && <span className="text-gray-400">None</span>}
@@ -488,7 +448,6 @@ function JeepneysTab({ operators }: { operators: Operator[] | null }) {
 
       {adding && (
         <AddVehicleModal
-          operators={operators}
           onClose={() => setAdding(false)}
           onDone={() => {
             setAdding(false);
@@ -499,7 +458,6 @@ function JeepneysTab({ operators }: { operators: Operator[] | null }) {
       {editing && (
         <EditVehicleModal
           vehicle={editing}
-          operators={operators}
           onClose={() => setEditing(null)}
           onDone={() => {
             setEditing(null);
@@ -522,7 +480,7 @@ function JeepneysTab({ operators }: { operators: Operator[] | null }) {
   );
 }
 
-function DriversTab({ operators }: { operators: Operator[] | null }) {
+function DriversTab() {
   const { admin } = useAuth();
   const canWrite = canManageFleet(admin?.role);
   const adminLevel = isAdminLevel(admin?.role);
@@ -564,16 +522,6 @@ function DriversTab({ operators }: { operators: Operator[] | null }) {
     }
   }
 
-  async function setOperator(driverId: string, operatorId: string) {
-    setActionError(null);
-    try {
-      await apiClient.patch(`/api/admin/ops/drivers/${driverId}/operator`, { operatorId: operatorId || null });
-      load();
-    } catch (err) {
-      setActionError(errorMessage(err));
-    }
-  }
-
   return (
     <Card className="mt-4">
       <SectionHeader icon={<span className="text-xs font-bold">👤</span>} title="Drivers, assignments & status" />
@@ -592,7 +540,6 @@ function DriversTab({ operators }: { operators: Operator[] | null }) {
             <thead className="bg-gray-50 text-xs font-semibold uppercase tracking-wide text-gray-500">
               <tr>
                 <th className="px-4 py-3">Driver</th>
-                {adminLevel && <th className="px-4 py-3">Operator</th>}
                 <th className="px-4 py-3">Jeepneys</th>
                 <th className="px-4 py-3">Operating</th>
                 <th className="px-4 py-3">Disciplinary</th>
@@ -608,18 +555,6 @@ function DriversTab({ operators }: { operators: Operator[] | null }) {
                     <p className="text-xs text-gray-500">{d.driverId}</p>
                     {!d.isActive && <p className="text-xs font-semibold text-status-critical">Login deactivated</p>}
                   </td>
-                  {adminLevel && (
-                    <td className="px-4 py-3">
-                      <select value={d.operatorId ?? ''} onChange={(e) => setOperator(d.id, e.target.value)} className="rounded-lg border border-border-subtle bg-white px-2 py-1.5 text-xs">
-                        <option value="">Unassigned</option>
-                        {operators?.map((o) => (
-                          <option key={o.id} value={o.id}>
-                            {o.fullName}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                  )}
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {d.vehicles.length === 0 && <span className="text-gray-400">None</span>}
@@ -728,16 +663,6 @@ function DriversTab({ operators }: { operators: Operator[] | null }) {
 export default function FleetPage() {
   const { admin } = useAuth();
   const [tab, setTab] = useState<'jeepneys' | 'drivers'>('jeepneys');
-  const [operators, setOperators] = useState<Operator[] | null>(null);
-
-  useEffect(() => {
-    if (!isAdminLevel(admin?.role)) return;
-    apiClient
-      .get<{ operators: Operator[] }>('/api/admin/ops/operators')
-      .then((r) => setOperators(r.operators))
-      .catch(() => setOperators([]));
-  }, [admin?.role]);
-
   return (
     <DashboardLayout title="Fleet">
       <p className="text-sm text-gray-500">
@@ -755,7 +680,7 @@ export default function FleetPage() {
           </button>
         ))}
       </div>
-      {tab === 'jeepneys' ? <JeepneysTab operators={operators} /> : <DriversTab operators={operators} />}
+      {tab === 'jeepneys' ? <JeepneysTab /> : <DriversTab />}
     </DashboardLayout>
   );
 }

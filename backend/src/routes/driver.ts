@@ -19,6 +19,7 @@ import { authLimiter } from '../middleware/rateLimit';
 import { compareFaces, fetchImageBuffer, FACE_MATCH_AUTO_CLEAR_SCORE } from '../lib/faceMatch';
 import { distanceMeters, estimateEtaMinutes } from '../utils/geo';
 import { getRoute } from '../lib/routingService';
+import { passengerStats } from '../lib/passengerStats';
 import { bumpPeakOccupancy, getOccupancy, lockTrip } from '../lib/occupancy';
 import { getActiveRestriction, toPublicRestriction } from '../lib/restrictions';
 
@@ -1668,6 +1669,36 @@ router.get('/daily-log', requireAuth('driver'), async (req, res, next) => {
     });
 
     res.json({ dailyLogs: logs.map(toPublicDailyLog) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Passengers carried per Manila calendar day (app + manual), from the driver's
+// own trips — feeds the Weekly/Monthly Analytics screens. Independent of the
+// Daily Operations log: a day with trips but no log still has a count.
+router.get('/daily-passengers', requireAuth('driver'), async (req, res, next) => {
+  try {
+    const query = dailyLogQuerySchema.parse(req.query);
+    const since = todayDateOnly();
+    since.setUTCDate(since.getUTCDate() - query.days);
+    const trips = await prisma.trip.findMany({
+      where: { driverId: req.auth!.sub, startedAt: { gte: manilaMidnight(formatDateOnly(since)) } },
+      select: { id: true, startedAt: true },
+    });
+    const stats = await passengerStats(trips.map((t) => t.id));
+    const byDay = new Map<string, { passengers: number; trips: number }>();
+    for (const t of trips) {
+      const s = stats.get(t.id)!;
+      const key = manilaDayKey(t.startedAt);
+      const e = byDay.get(key) ?? { passengers: 0, trips: 0 };
+      e.passengers += s.appServed + s.manualServed;
+      e.trips += 1;
+      byDay.set(key, e);
+    }
+    res.json({
+      days: [...byDay.entries()].sort(([a], [b]) => (a < b ? 1 : -1)).map(([date, v]) => ({ date, ...v })),
+    });
   } catch (err) {
     next(err);
   }

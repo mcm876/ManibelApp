@@ -6,6 +6,7 @@ import { SectionHeader } from '../components/Card';
 import { StatCardSkeleton, TableSkeleton } from '../components/Skeleton';
 import { PaginationControls } from '../components/PaginationControls';
 import { DriverDetailPanel } from '../components/DriverDetailPanel';
+import { ExportCsvButton } from '../components/ExportCsvButton';
 import { EyeIcon } from '../components/EyeIcon';
 import { apiClient, ApiError } from '../lib/apiClient';
 import { usePolling } from '../lib/usePolling';
@@ -335,12 +336,15 @@ export default function DriversPage() {
     <DashboardLayout title="Drivers">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-gray-500">Manage driver accounts on the fleet.</p>
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="self-start rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white hover:brightness-110 sm:self-auto"
-        >
-          + Add Driver
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <ExportCsvButton kind="drivers" />
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white hover:brightness-110"
+          >
+            + Add Driver
+          </button>
+        </div>
       </div>
 
       {stats ? (
