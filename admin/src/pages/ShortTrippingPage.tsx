@@ -27,6 +27,7 @@ interface Incident {
   explanationSubmittedAt: string | null;
   reviewNote: string | null;
   reviewedAt: string | null;
+  reviewedByName: string | null;
   countedInRestriction: boolean;
 }
 interface IncidentsResponse {
@@ -46,6 +47,7 @@ interface RestrictionRow {
   incidentIds: string[];
   appliedByName: string | null;
   liftedByName: string | null;
+  liftedAt: string | null;
   liftNote: string | null;
   state: 'ACTIVE' | 'EXPIRED' | 'LIFTED';
 }
@@ -144,6 +146,14 @@ function ReviewModal({ incident, onClose, onDone }: { incident: Incident; onClos
             <p className="mt-1 text-gray-500">No explanation yet. The driver has been asked for one.</p>
           )}
         </div>
+        {incident.reviewedAt && (
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400">Reviewed by</h3>
+            <p className="mt-1 text-gray-800">
+              <span className="font-medium">{incident.reviewedByName ?? 'Unknown'}</span> · {formatManilaDateTime(incident.reviewedAt)}
+            </p>
+          </div>
+        )}
         {incident.reviewNote && decided && (
           <div>
             <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400">Recorded decision{incident.reviewedAt ? ` · ${formatManilaDateTime(incident.reviewedAt)}` : ''}</h3>
@@ -502,6 +512,12 @@ function RestrictionsTab() {
                     <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${r.state === 'ACTIVE' ? 'bg-status-critical-bg text-status-critical' : 'bg-gray-100 text-gray-600'}`}>
                       {r.state === 'ACTIVE' ? 'In force' : r.state === 'LIFTED' ? 'Lifted' : 'Expired'}
                     </span>
+                    {r.state === 'LIFTED' && (
+                      <p className="mt-1 max-w-[220px] text-xs text-gray-500">
+                        Lifted early by <span className="font-medium text-gray-700">{r.liftedByName ?? 'Unknown'}</span>
+                        {r.liftedAt ? ` · ${formatManilaDateTime(r.liftedAt)}` : ''}
+                      </p>
+                    )}
                     {r.liftNote && <p className="mt-1 max-w-[220px] text-xs text-gray-500">{r.liftNote}</p>}
                   </td>
                   <td className="px-4 py-3 text-gray-600">{formatManilaDateTime(r.startsAt)}</td>

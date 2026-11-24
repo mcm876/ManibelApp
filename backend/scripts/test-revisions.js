@@ -483,7 +483,7 @@ async function main() {
     await prisma.commuterNotification.deleteMany({ where: { recipientId: { in: created.commuters } } });
     await prisma.demandSignal.deleteMany({ where: { commuterId: { in: created.commuters } } });
     await prisma.driverVehicleAssignment.deleteMany({ where: { driverId: { in: driverIds } } });
-    await prisma.auditLog.deleteMany({ where: { OR: [{ actorId: { in: created.admins } }, { targetId: { in: [...driverIds, ...created.vehicles] } }] } });
+    await prisma.auditLog.deleteMany({ where: { OR: [{ actorId: { in: created.admins } }, { targetId: { in: [...driverIds, ...created.vehicles] } }] } }).catch(() => {}); // append-only in prod DBs (trigger) — best effort
     await prisma.vehicle.deleteMany({ where: { id: { in: created.vehicles } } });
     await prisma.driver.deleteMany({ where: { id: { in: driverIds } } });
     await prisma.commuter.deleteMany({ where: { id: { in: created.commuters } } });

@@ -22,6 +22,7 @@ import { getRoute } from '../lib/routingService';
 import { passengerStats } from '../lib/passengerStats';
 import { bumpPeakOccupancy, getOccupancy, lockTrip } from '../lib/occupancy';
 import { getActiveRestriction, toPublicRestriction } from '../lib/restrictions';
+import { writeAudit } from '../lib/audit';
 
 const router = Router();
 
@@ -529,15 +530,22 @@ router.post('/me/license-photo', requireAuth('driver'), (req, res, next) => {
       }
       const autoCleared = faceMatchScore !== null && faceMatchScore >= FACE_MATCH_AUTO_CLEAR_SCORE;
 
-      const driver = await prisma.driver.update({
-        where: { id: existing.id },
-        data: {
-          licenseFrontUrl,
-          licenseBackUrl,
-          selfieUrl,
-          faceMatchScore,
-          licenseVerificationStatus: autoCleared ? 'APPROVED' : 'PENDING',
-        },
+      const driver = await prisma.$transaction(async (tx) => {
+        const d = await tx.driver.update({
+          where: { id: existing.id },
+          data: {
+            licenseFrontUrl,
+            licenseBackUrl,
+            selfieUrl,
+            faceMatchScore,
+            licenseVerificationStatus: autoCleared ? 'APPROVED' : 'PENDING',
+          },
+        });
+        await writeAudit({ actorType: 'driver', actorId: existing.id, action: 'DRIVER_LICENSE_UPLOADED', targetType: 'driver', targetId: existing.id, details: { faceMatchScore } }, tx);
+        if (autoCleared) {
+          await writeAudit({ actorType: 'system', action: 'DRIVER_LICENSE_AUTO_APPROVED', targetType: 'driver', targetId: existing.id, details: { faceMatchScore } }, tx);
+        }
+        return d;
       });
 
       deleteUploadedPhoto(existing.licenseFrontUrl);

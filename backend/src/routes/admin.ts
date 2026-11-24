@@ -10,6 +10,8 @@ import { generateDriverId } from '../utils/driverId';
 import { generateQrToken } from '../utils/qrToken';
 import { signAuthToken } from '../utils/jwt';
 import { logPhotoAccess, getPhotoAccessLog } from '../lib/photoAccessLog';
+import { writeAudit } from '../lib/audit';
+import { getReviewTrail, adminNames, COMMUTER_ID_ACTIONS, DRIVER_LICENSE_ACTIONS } from '../lib/reviewTrail';
 import {
   dateOnly,
   formatDateOnly,
@@ -561,10 +563,11 @@ router.get('/drivers/:id', requireAuth('admin'), async (req, res, next) => {
     const hasKycPhoto = Boolean(driver.licenseFrontUrl || driver.licenseBackUrl || driver.selfieUrl);
     if (hasKycPhoto) void logPhotoAccess(req.auth!.sub, 'DRIVER', id);
 
-    const [reportCount, ratingInfo, photoAccessLog] = await Promise.all([
+    const [reportCount, ratingInfo, photoAccessLog, reviewTrail] = await Promise.all([
       prisma.complaint.count({ where: { driverId: id } }),
       prisma.rating.aggregate({ where: { driverId: id }, _avg: { stars: true }, _count: { stars: true } }),
       hasKycPhoto ? getPhotoAccessLog('DRIVER', id) : Promise.resolve([]),
+      getReviewTrail('driver', id, DRIVER_LICENSE_ACTIONS),
     ]);
 
     res.json({
@@ -589,6 +592,7 @@ router.get('/drivers/:id', requireAuth('admin'), async (req, res, next) => {
         ratingCount: ratingInfo._count.stars,
         createdAt: driver.createdAt,
         photoAccessLog,
+        reviewTrail,
       },
     });
   } catch (err) {
@@ -656,12 +660,26 @@ router.patch('/drivers/:id/license-number', requireAuth('admin'), async (req, re
       return;
     }
 
-    const updated = await prisma.driver.update({
-      where: { id },
-      data: {
-        licenseVerificationStatus: body.status,
-        licenseNumber: body.status === 'APPROVED' ? body.licenseNumber : driver.licenseNumber,
-      },
+    const updated = await prisma.$transaction(async (tx) => {
+      const u = await tx.driver.update({
+        where: { id },
+        data: {
+          licenseVerificationStatus: body.status,
+          licenseNumber: body.status === 'APPROVED' ? body.licenseNumber : driver.licenseNumber,
+        },
+      });
+      await writeAudit(
+        {
+          actorType: 'admin',
+          actorId: req.auth!.sub,
+          action: body.status === 'APPROVED' ? 'DRIVER_LICENSE_APPROVED' : 'DRIVER_LICENSE_REJECTED',
+          targetType: 'driver',
+          targetId: id,
+          details: { from: driver.licenseVerificationStatus },
+        },
+        tx,
+      );
+      return u;
     });
 
     await notifyDriver({
@@ -727,15 +745,29 @@ router.post('/drivers/:id/license-photos', requireAuth('admin'), (req, res, next
         back ? uploadBufferToCloudinary(back.buffer, 'license-photos', { sensitive: true }) : Promise.resolve(existing.licenseBackUrl),
       ]);
 
-      const updated = await prisma.driver.update({
-        where: { id },
-        data: {
-          licenseFrontUrl,
-          licenseBackUrl,
-          licenseVerificationStatus: 'PENDING',
-          // A new front photo makes any earlier selfie comparison meaningless.
-          ...(front ? { faceMatchScore: null } : {}),
-        },
+      const updated = await prisma.$transaction(async (tx) => {
+        const u = await tx.driver.update({
+          where: { id },
+          data: {
+            licenseFrontUrl,
+            licenseBackUrl,
+            licenseVerificationStatus: 'PENDING',
+            // A new front photo makes any earlier selfie comparison meaningless.
+            ...(front ? { faceMatchScore: null } : {}),
+          },
+        });
+        await writeAudit(
+          {
+            actorType: 'admin',
+            actorId: req.auth!.sub,
+            action: 'DRIVER_LICENSE_UPLOADED',
+            targetType: 'driver',
+            targetId: id,
+            details: { front: !!front, back: !!back },
+          },
+          tx,
+        );
+        return u;
       });
 
       if (front) deleteUploadedPhoto(existing.licenseFrontUrl);
@@ -1214,9 +1246,10 @@ router.get('/commuters/:id', requireAuth('admin'), async (req, res, next) => {
     const hasKycPhoto = Boolean(commuter.idFrontUrl || commuter.idBackUrl || commuter.selfieUrl);
     if (hasKycPhoto) void logPhotoAccess(req.auth!.sub, 'COMMUTER', id);
 
-    const [totalSignals, photoAccessLog] = await Promise.all([
+    const [totalSignals, photoAccessLog, reviewTrail] = await Promise.all([
       prisma.demandSignal.count({ where: { commuterId: id } }),
       hasKycPhoto ? getPhotoAccessLog('COMMUTER', id) : Promise.resolve([]),
+      getReviewTrail('commuter', id, COMMUTER_ID_ACTIONS),
     ]);
 
     res.json({
@@ -1245,6 +1278,7 @@ router.get('/commuters/:id', requireAuth('admin'), async (req, res, next) => {
         totalSignals,
         createdAt: commuter.createdAt,
         photoAccessLog,
+        reviewTrail,
       },
     });
   } catch (err) {
@@ -1336,9 +1370,23 @@ router.post('/commuters/:id/verify', requireAuth('admin'), async (req, res, next
     // log in at all until this flips isActive to true (see the isActive
     // doc comment in schema.prisma). Rejecting explicitly keeps it false
     // rather than relying on the default, in case this is a re-review.
-    const commuter = await prisma.commuter.update({
-      where: { id },
-      data: { verificationStatus: body.status, isActive: body.status === 'APPROVED' },
+    const commuter = await prisma.$transaction(async (tx) => {
+      const c = await tx.commuter.update({
+        where: { id },
+        data: { verificationStatus: body.status, isActive: body.status === 'APPROVED' },
+      });
+      await writeAudit(
+        {
+          actorType: 'admin',
+          actorId: req.auth!.sub,
+          action: body.status === 'APPROVED' ? 'COMMUTER_ID_APPROVED' : 'COMMUTER_ID_REJECTED',
+          targetType: 'commuter',
+          targetId: id,
+          details: { from: existing.verificationStatus },
+        },
+        tx,
+      );
+      return c;
     });
 
     res.json({
@@ -1821,6 +1869,15 @@ router.patch('/trips/:id/review', requireAuth('admin'), async (req, res, next) =
       },
     });
 
+    await writeAudit({
+      actorType: 'admin',
+      actorId: req.auth!.sub,
+      action: 'SHORT_TRIP_REVIEWED',
+      targetType: 'trip',
+      targetId: id,
+      details: { to: body.status, note: updated.adminReviewNote },
+    });
+
     // Lets the driver know without them having to go check Trip History —
     // same general pattern as every other server-triggered notification
     // in this app (see notify's doc comment).
@@ -2060,6 +2117,7 @@ router.get('/complaints/:id', requireAuth('admin'), requireStaff(), async (req, 
         sanction: complaint.sanction,
         resolution: complaint.resolution,
         reviewedAt: complaint.reviewedAt,
+        reviewedByName: complaint.reviewedById ? (await adminNames([complaint.reviewedById])).get(complaint.reviewedById) ?? 'Deleted admin' : null,
         createdAt: complaint.createdAt,
       },
     });
@@ -2101,6 +2159,15 @@ router.patch('/complaints/:id/status', requireAuth('admin'), requireStaff(), asy
         reviewedById: req.staff!.id,
         reviewedAt: new Date(),
       },
+    });
+
+    await writeAudit({
+      actorType: 'admin',
+      actorId: req.staff!.id,
+      action: 'COMPLAINT_REVIEWED',
+      targetType: 'complaint',
+      targetId: id,
+      details: { to: body.status },
     });
 
     const complaintStatusTitle: Record<typeof body.status, string> = {

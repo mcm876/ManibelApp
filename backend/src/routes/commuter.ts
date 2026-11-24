@@ -29,6 +29,7 @@ import { idRejectionMessage, reviewReasons as computeReviewReasons } from '../li
 import { distanceMeters, estimateEtaMinutes } from '../utils/geo';
 import { getRoute } from '../lib/routingService';
 import { getSettings } from '../lib/settings';
+import { writeAudit } from '../lib/audit';
 import { SHORT_TRIPPING_COMPLAINT_TYPE, openIncidentFromComplaint, resolveDriverForPlate } from '../lib/shortTrip';
 import { getOccupancy } from '../lib/occupancy';
 import { boardingMessage, expireIfDue, expireStaleRequests, submitBoardingReading, toBoardingRequestView } from '../lib/boarding';
@@ -460,6 +461,16 @@ router.post('/signup', async (req, res, next) => {
       },
     });
 
+    if (autoCleared) {
+      await writeAudit({
+        actorType: 'system',
+        action: 'COMMUTER_ID_AUTO_APPROVED',
+        targetType: 'commuter',
+        targetId: commuter.id,
+        details: { faceMatchScore },
+      });
+    }
+
     await prisma.pendingCommuterSignup.delete({ where: { id: pending.id } });
 
     if (commuter.verificationStatus === 'PENDING') {
@@ -607,6 +618,16 @@ router.post('/resubmit', (req, res, next) => {
       deleteUploadedPhoto(existing.idFrontUrl);
       deleteUploadedPhoto(existing.idBackUrl);
       deleteUploadedPhoto(existing.selfieUrl);
+
+      if (autoCleared) {
+        await writeAudit({
+          actorType: 'system',
+          action: 'COMMUTER_ID_AUTO_APPROVED',
+          targetType: 'commuter',
+          targetId: commuter.id,
+          details: { faceMatchScore },
+        });
+      }
 
       if (!autoCleared) {
         await notifyAdmin({

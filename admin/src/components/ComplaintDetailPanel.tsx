@@ -19,6 +19,7 @@ interface ComplaintDetail {
   sanction: string | null;
   resolution: string | null;
   reviewedAt: string | null;
+  reviewedByName: string | null;
   createdAt: string;
 }
 
@@ -175,6 +176,11 @@ export function ComplaintDetailPanel({
 
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400">Review record</h3>
+              {complaint.reviewedAt && (
+                <p className="mt-1 text-xs text-gray-500">
+                  Last reviewed by <span className="font-medium text-gray-700">{complaint.reviewedByName ?? 'Unknown'}</span> · {formatManilaDateTime(complaint.reviewedAt)}
+                </p>
+              )}
               <div className="mt-2 space-y-3">
                 {(
                   [

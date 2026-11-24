@@ -4,6 +4,7 @@ import { CommuterRideHistorySection } from './CommuterRideHistorySection';
 import { FaceMatchCard } from './FaceMatchCard';
 import { IdChecksCard } from './IdChecksCard';
 import { PhotoAccessLogNote, type PhotoAccessLogEntry } from './PhotoAccessLogNote';
+import { ReviewTrailNote, type ReviewTrailEntry } from './ReviewTrailNote';
 import { ConfirmDialog } from './ConfirmDialog';
 import { apiClient, ApiError } from '../lib/apiClient';
 import { formatManilaDate } from '../lib/formatDate';
@@ -31,6 +32,7 @@ interface CommuterDetail {
   totalSignals: number;
   createdAt: string;
   photoAccessLog: PhotoAccessLogEntry[];
+  reviewTrail: ReviewTrailEntry[];
 }
 
 function CloseIcon() {
@@ -337,6 +339,7 @@ export function CommuterDetailPanel({
                 <PhotoTile label="Selfie" url={commuter.selfieUrl} />
               </div>
               <PhotoAccessLogNote entries={commuter.photoAccessLog} />
+              {commuter.idFrontUrl && <ReviewTrailNote title="ID reviewed by" entries={commuter.reviewTrail ?? []} />}
             </div>
 
             <CommuterRideHistorySection commuterId={commuter.id} compact />

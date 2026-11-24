@@ -8,6 +8,7 @@ import { usePolling } from '../lib/usePolling';
 import { DriverTripHistorySection } from './DriverTripHistorySection';
 import { FaceMatchCard } from './FaceMatchCard';
 import { PhotoAccessLogNote, type PhotoAccessLogEntry } from './PhotoAccessLogNote';
+import { ReviewTrailNote, type ReviewTrailEntry } from './ReviewTrailNote';
 import { VerificationBadge, type VerificationStatus } from './VerificationBadge';
 
 interface DriverDetail {
@@ -34,6 +35,7 @@ interface DriverDetail {
   ratingCount: number;
   createdAt: string;
   photoAccessLog: PhotoAccessLogEntry[];
+  reviewTrail: ReviewTrailEntry[];
 }
 
 function CloseIcon() {
@@ -718,6 +720,9 @@ export function DriverDetailPanel({
                 onDeleteClick={() => setConfirmingLicenseDelete(true)}
               />
               <PhotoAccessLogNote entries={driver.photoAccessLog} />
+              {(driver.licenseFrontUrl || (driver.reviewTrail ?? []).length > 0) && (
+                <ReviewTrailNote title="License uploaded / reviewed by" entries={driver.reviewTrail ?? []} />
+              )}
 
               {driver.licenseFrontUrl && (
                 <div className="mt-3">

@@ -9,6 +9,7 @@ import { requireAuth, requireStaff, type StaffRole } from '../middleware/auth';
 import { isValidPlateNumber, normalizePlateNumber } from '../utils/plate';
 import { formatDateOnly, manilaDayKey, manilaMidnight } from '../utils/date';
 import { writeAudit } from '../lib/audit';
+import { adminNames } from '../lib/reviewTrail';
 import { getOccupancy } from '../lib/occupancy';
 import { SETTING_DEFS, getSettings, invalidateSettingsCache, validateSettingValue, type SettingKey } from '../lib/settings';
 import {
@@ -802,8 +803,10 @@ async function incidentViews(incidents: Prisma.ShortTripIncidentGetPayload<objec
   });
   const dn = new Map(drivers.map((d) => [d.id, d]));
   const vp = new Map(vehicles.map((v) => [v.id, v.plateNumber]));
+  const reviewers = await adminNames(incidents.map((i) => i.reviewedById));
   return incidents.map((i) => ({
     ...i,
+    reviewedByName: i.reviewedById ? reviewers.get(i.reviewedById) ?? 'Deleted admin' : null,
     driverName: dn.get(i.driverId)?.fullName ?? 'Unknown',
     driverCode: dn.get(i.driverId)?.driverId ?? null,
     plateNumber: i.vehicleId ? vp.get(i.vehicleId) ?? null : null,
