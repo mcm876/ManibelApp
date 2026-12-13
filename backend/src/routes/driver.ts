@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 
 import { prisma } from '../lib/prisma';
+import { rejectIfLocked, recordFailedLogin, clearFailedLogins } from '../lib/lockout';
 import { toE164 } from '../utils/phone';
 import { isValidPlateNumber, normalizePlateNumber } from '../utils/plate';
 import { toTitleCase } from '../utils/text';
@@ -223,11 +224,15 @@ router.post('/login', async (req, res, next) => {
       return;
     }
 
+    if (rejectIfLocked(res, driver)) return;
+
     const valid = await bcrypt.compare(body.password, driver.passwordHash);
     if (!valid) {
+      await recordFailedLogin('driver', driver.id);
       res.status(401).json({ error: 'Incorrect password.' });
       return;
     }
+    await clearFailedLogins('driver', driver.id, driver);
 
     if (!driver.isActive) {
       res.status(403).json({ error: 'This account has been deactivated. Contact your operator for help.' });

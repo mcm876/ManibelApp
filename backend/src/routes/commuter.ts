@@ -5,6 +5,7 @@ import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 
 import { prisma } from '../lib/prisma';
+import { rejectIfLocked, recordFailedLogin, clearFailedLogins } from '../lib/lockout';
 import { toE164 } from '../utils/phone';
 import { signAuthToken } from '../utils/jwt';
 import { issueOtp, verifyOtp } from '../utils/otp';
@@ -669,11 +670,15 @@ router.post('/login', async (req, res, next) => {
       return;
     }
 
+    if (rejectIfLocked(res, commuter)) return;
+
     const valid = await bcrypt.compare(body.password, commuter.passwordHash);
     if (!valid) {
+      await recordFailedLogin('commuter', commuter.id);
       res.status(401).json({ error: 'Incorrect password.' });
       return;
     }
+    await clearFailedLogins('commuter', commuter.id, commuter);
 
     // Correct credentials, but no session is issued until an admin has
     // approved the ID/selfie submitted at sign-up — the app shows the

@@ -1,0 +1,17 @@
+T8 audit log immutability - 2026-12-13T15:44Z - local DB manibelapp_securitytest, synthetic row
+INSERT 0 1
+--- UPDATE
+ERROR:  AuditLog is append-only: UPDATE is not allowed
+CONTEXT:  PL/pgSQL function auditlog_block_changes() line 3 at RAISE
+--- DELETE
+ERROR:  AuditLog is append-only: DELETE is not allowed
+CONTEXT:  PL/pgSQL function auditlog_block_changes() line 3 at RAISE
+--- TRUNCATE
+ERROR:  AuditLog is append-only: TRUNCATE is not allowed
+CONTEXT:  PL/pgSQL function auditlog_block_changes() line 3 at RAISE
+--- row after
+   id   |   action    
+--------+-------------
+ t8-row | TEST_ACTION
+(1 row)
+

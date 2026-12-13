@@ -133,6 +133,10 @@ model Commuter {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  /// Consecutive wrong-password attempts since the last success/lock (see lib/lockout.ts).
+  failedLoginCount Int       @default(0)
+  /// Login is refused until this time after too many failed attempts.
+  lockedUntil      DateTime?
 }
 
 model Driver {
@@ -211,6 +215,10 @@ model Driver {
   updatedAt DateTime @updatedAt
 
   @@index([operatorId])
+  /// Consecutive wrong-password attempts since the last success/lock (see lib/lockout.ts).
+  failedLoginCount Int       @default(0)
+  /// Login is refused until this time after too many failed attempts.
+  lockedUntil      DateTime?
 }
 
 /// A single jeepney run — created when a driver taps "Start Trip" and
@@ -629,6 +637,10 @@ model Admin {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  /// Consecutive wrong-password attempts since the last success/lock (see lib/lockout.ts).
+  failedLoginCount Int       @default(0)
+  /// Login is refused until this time after too many failed attempts.
+  lockedUntil      DateTime?
 }
 
 /// One row per admin who has viewed a commuter's or driver's KYC photos

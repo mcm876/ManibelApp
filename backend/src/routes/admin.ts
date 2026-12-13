@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 
 import { prisma } from '../lib/prisma';
+import { rejectIfLocked, recordFailedLogin, clearFailedLogins } from '../lib/lockout';
 import { toE164, phoneSearchVariant } from '../utils/phone';
 import { isValidPlateNumber, normalizePlateNumber } from '../utils/plate';
 import { toTitleCase } from '../utils/text';
@@ -88,11 +89,15 @@ router.post('/login', async (req, res, next) => {
       return;
     }
 
+    if (rejectIfLocked(res, admin)) return;
+
     const valid = await bcrypt.compare(body.password, admin.passwordHash);
     if (!valid) {
+      await recordFailedLogin('admin', admin.id);
       res.status(401).json({ error: 'Incorrect password.' });
       return;
     }
+    await clearFailedLogins('admin', admin.id, admin);
 
     const updated = await prisma.admin.update({ where: { id: admin.id }, data: { lastLoginAt: new Date() } });
 

@@ -10,7 +10,35 @@ cloudinary.config({
 
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-const storage = multer.memoryStorage();
+/** True only if the first bytes really are a JPEG, PNG, or WEBP image.
+ * The MIME type in a multipart upload is whatever the client says it is,
+ * so it alone can't tell a renamed .exe or script from a photo (control
+ * C3, risk R4). */
+export function hasImageSignature(buf: Buffer | undefined): boolean {
+  if (!buf || buf.length < 12) return false;
+  const jpeg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  const png = buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  const webp = buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP';
+  return jpeg || png || webp;
+}
+
+// Same in-memory storage as before, plus the signature check once the
+// file is buffered. Every upload route uses this, so none can skip it.
+const memory = multer.memoryStorage();
+const storage: multer.StorageEngine = {
+  _handleFile(req, file, cb) {
+    memory._handleFile(req, file, (err, info) => {
+      if (err) return cb(err);
+      if (!hasImageSignature(info?.buffer)) {
+        return cb(new Error('The file is not a valid JPEG, PNG, or WEBP image.'));
+      }
+      cb(null, info);
+    });
+  },
+  _removeFile(req, file, cb) {
+    memory._removeFile(req, file, cb);
+  },
+};
 
 const imageFileFilter: multer.Options['fileFilter'] = (_req, file, cb) => {
   if (!ALLOWED_MIME_TYPES.has(file.mimetype)) {
