@@ -1,5 +1,5 @@
-◇ injected env (4) from .env // tip: ◈ encrypted .env [www.dotenvx.com]
-IAS2 security tests - run MXM0OL6S - 2026-12-13T15:47:10.277Z - target http://localhost:4100
+◇ injected env (4) from .env // tip: ⌘ enable debugging { debug: true }
+IAS2 security tests - run MXM0UCBM - 2026-12-13T15:51:38.722Z - target http://localhost:4100
 
 PASS  T1  Account locks after 5 wrong passwords (correct password refused on 6th)
       expected: 5x 401 then 429 ACCOUNT_LOCKED
@@ -22,6 +22,9 @@ PASS  T6  A non-image file renamed .jpg (declared image/jpeg) is rejected
 PASS  T7  A file with a real JPEG signature passes the upload check
       expected: not rejected as invalid image (reaches the plate lookup: 404 "No driver found")
       actual:   404 No driver found with plate number ZZZ9999.
+PASS  T9  Approving an ID writes an audit row with the admin id and a timestamp
+      expected: 200; AuditLog COMMUTER_ID_APPROVED, actorId = approving admin, createdAt within 1 minute
+      actual:   200; row=true, actorMatches=true, actorType=admin, recent=true
 PASS  T10  Empty password and SQL-injection strings are rejected (no 5xx, no token)
       expected: each 4xx, no token
       actual:   empty-pw 400, injection-mobile 404, injection-email 400
@@ -32,4 +35,4 @@ PASS  T12  Login rate limit: 21st request in 15 minutes is throttled
       expected: attempts 1-20 not 429; attempt 21 is 429
       actual:   first 429 at attempt 21 of 22
 
-10/10 passed
+11/11 passed

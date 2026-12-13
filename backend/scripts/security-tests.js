@@ -168,6 +168,29 @@ async function main() {
       'not rejected as invalid image (reaches the plate lookup: 404 "No driver found")', `${real.status} ${real.json?.error ?? ''}`,
       real.status === 404 && /No driver found/i.test(real.json?.error ?? ''));
 
+    // T9 audit trail: an approval writes who/what/when. (AuditLog rows are
+    // append-only by design, so this test's row stays in the local test DB.)
+    const pending = await prisma.commuter.create({
+      data: {
+        commuterId: `SECTEST-P${RUN}`,
+        fullName: 'SECTEST Pending Commuter',
+        mobileNumber: phone(7),
+        passwordHash: hash,
+        phoneVerifiedAt: new Date(),
+        verificationStatus: 'PENDING',
+        isActive: false,
+        idFrontUrl: 'https://example.test/synthetic-id-front.jpg',
+      },
+    });
+    created.commuters.push(pending.id);
+    const approve = await api('POST', `/api/admin/commuters/${pending.id}/verify`, { token: adminToken, body: { status: 'APPROVED' } });
+    const audit = await prisma.auditLog.findFirst({ where: { action: 'COMMUTER_ID_APPROVED', targetId: pending.id }, orderBy: { createdAt: 'desc' } });
+    const fresh = audit && Date.now() - audit.createdAt.getTime() < 60000;
+    record('T9', 'Approving an ID writes an audit row with the admin id and a timestamp',
+      '200; AuditLog COMMUTER_ID_APPROVED, actorId = approving admin, createdAt within 1 minute',
+      `${approve.status}; row=${Boolean(audit)}, actorMatches=${audit?.actorId === admin.id}, actorType=${audit?.actorType}, recent=${Boolean(fresh)}`,
+      approve.status === 200 && Boolean(audit) && audit.actorId === admin.id && audit.actorType === 'admin' && Boolean(fresh));
+
     // T10 input validation / injection string
     const t10a = await api('POST', '/api/commuter/login', { body: { mobileNumber: '09171234567', password: '' } });
     const t10b = await api('POST', '/api/commuter/login', { body: { mobileNumber: "' OR 1=1 --", password: 'x' } });
