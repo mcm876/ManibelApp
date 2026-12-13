@@ -9,6 +9,8 @@
  * refuses to run against anything that is not localhost.
  */
 require('dotenv').config();
+const fs = require('fs');
+const path = require('path');
 const bcrypt = require('bcryptjs');
 const { PrismaClient } = require('@prisma/client');
 
@@ -167,6 +169,34 @@ async function main() {
     record('T7', 'A file with a real JPEG signature passes the upload check',
       'not rejected as invalid image (reaches the plate lookup: 404 "No driver found")', `${real.status} ${real.json?.error ?? ''}`,
       real.status === 404 && /No driver found/i.test(real.json?.error ?? ''));
+
+    // T13 role-access matrix: every GET route declared in routes/admin.ts,
+    // called as MANIBELA, Operator and a commuter. Expectations are written
+    // here, independent of the guard's own lists.
+    const src = fs.readFileSync(path.join(__dirname, '../src/routes/admin.ts'), 'utf8');
+    const getRoutes = [...src.matchAll(/router\.get\('([^']+)'/g)].map((m) => m[1]);
+    const operatorOk = new Set(['/me', '/complaints', '/complaints/:id', '/complaint-stats']);
+    const bad = [];
+    for (const route of getRoutes) {
+      const url = '/api/admin' + route.replace(/:\w+/g, 'x');
+      const asMan = await api('GET', url, { token: manibelaToken });
+      const asOp = await api('GET', url, { token: operatorToken });
+      const asCom = await api('GET', url, { token: commuterToken });
+      const forbidden = (r) => r.status === 403;
+      if (route === '/admins' ? !forbidden(asMan) : forbidden(asMan)) bad.push(`MANIBELA ${route} -> ${asMan.status}`);
+      if (operatorOk.has(route) ? forbidden(asOp) : !forbidden(asOp)) bad.push(`OPERATOR ${route} -> ${asOp.status}`);
+      if (!forbidden(asCom)) bad.push(`COMMUTER ${route} -> ${asCom.status}`);
+    }
+    record('T13', `Role matrix over all ${getRoutes.length} admin GET routes (MANIBELA, Operator, commuter)`,
+      'MANIBELA: all allowed except /admins; Operator: only me/complaints/complaint-stats; commuter: all 403',
+      bad.length ? bad.join('; ') : `${getRoutes.length} routes x 3 roles as expected`, bad.length === 0 && getRoutes.length >= 30);
+
+    // T14 deny by default: a route the allow-list has never heard of.
+    const unlistedMan = await api('GET', '/api/admin/some-future-route', { token: manibelaToken });
+    const unlistedAdmin = await api('GET', '/api/admin/some-future-route', { token: adminToken });
+    record('T14', 'MANIBELA is denied an unlisted admin GET route (an ADMIN just gets 404)',
+      'MANIBELA 403 ROLE_FORBIDDEN; ADMIN 404', `MANIBELA ${unlistedMan.status} ${unlistedMan.json?.code ?? ''}; ADMIN ${unlistedAdmin.status}`,
+      unlistedMan.status === 403 && unlistedMan.json?.code === 'ROLE_FORBIDDEN' && unlistedAdmin.status === 404);
 
     // T9 audit trail: an approval writes who/what/when. (AuditLog rows are
     // append-only by design, so this test's row stays in the local test DB.)

@@ -1,5 +1,5 @@
-◇ injected env (4) from .env // tip: ⌘ enable debugging { debug: true }
-IAS2 security tests - run MXM0UCBM - 2026-12-13T15:51:38.722Z - target http://localhost:4100
+◇ injected env (4) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+IAS2 security tests - run MXM0X1OI - 2026-12-13T15:53:44.899Z - target http://localhost:4100
 
 PASS  T1  Account locks after 5 wrong passwords (correct password refused on 6th)
       expected: 5x 401 then 429 ACCOUNT_LOCKED
@@ -22,6 +22,12 @@ PASS  T6  A non-image file renamed .jpg (declared image/jpeg) is rejected
 PASS  T7  A file with a real JPEG signature passes the upload check
       expected: not rejected as invalid image (reaches the plate lookup: 404 "No driver found")
       actual:   404 No driver found with plate number ZZZ9999.
+PASS  T13  Role matrix over all 31 admin GET routes (MANIBELA, Operator, commuter)
+      expected: MANIBELA: all allowed except /admins; Operator: only me/complaints/complaint-stats; commuter: all 403
+      actual:   31 routes x 3 roles as expected
+FAIL  T14  MANIBELA is denied an unlisted admin GET route (an ADMIN just gets 404)
+      expected: MANIBELA 403 ROLE_FORBIDDEN; ADMIN 404
+      actual:   MANIBELA 404 ; ADMIN 404
 PASS  T9  Approving an ID writes an audit row with the admin id and a timestamp
       expected: 200; AuditLog COMMUTER_ID_APPROVED, actorId = approving admin, createdAt within 1 minute
       actual:   200; row=true, actorMatches=true, actorType=admin, recent=true
@@ -35,4 +41,4 @@ PASS  T12  Login rate limit: 21st request in 15 minutes is throttled
       expected: attempts 1-20 not 429; attempt 21 is 429
       actual:   first 429 at attempt 21 of 22
 
-11/11 passed
+12/13 passed - FAILED: T14

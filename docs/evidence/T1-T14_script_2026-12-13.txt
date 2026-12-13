@@ -1,0 +1,44 @@
+◇ injected env (4) from .env // tip: ⌘ override existing { override: true }
+IAS2 security tests - run MXM0WJAO - 2026-12-13T15:53:21.073Z - target http://localhost:4100
+
+PASS  T1  Account locks after 5 wrong passwords (correct password refused on 6th)
+      expected: 5x 401 then 429 ACCOUNT_LOCKED
+      actual:   401,401,401,401,401 then 429 ACCOUNT_LOCKED
+PASS  T2  Login works again after lock expires; counter reset
+      expected: 200 with token, failedLoginCount 0, lockedUntil null
+      actual:   200, token=true, count=0, lockedUntil=null
+PASS  T3  MANIBELA account cannot change a driver status
+      expected: 403 ROLE_FORBIDDEN
+      actual:   403 ROLE_FORBIDDEN
+PASS  T4  Commuter token is refused on an admin route
+      expected: 403
+      actual:   403 Not allowed for this account type.
+PASS  T5  Operator can read complaints but not the full drivers list
+      expected: complaints 200, drivers 403 ROLE_FORBIDDEN
+      actual:   complaints 200, drivers 403 ROLE_FORBIDDEN
+PASS  T6  A non-image file renamed .jpg (declared image/jpeg) is rejected
+      expected: 400 "not a valid JPEG, PNG, or WEBP image"
+      actual:   400 The file is not a valid JPEG, PNG, or WEBP image.
+PASS  T7  A file with a real JPEG signature passes the upload check
+      expected: not rejected as invalid image (reaches the plate lookup: 404 "No driver found")
+      actual:   404 No driver found with plate number ZZZ9999.
+PASS  T13  Role matrix over all 31 admin GET routes (MANIBELA, Operator, commuter)
+      expected: MANIBELA: all allowed except /admins; Operator: only me/complaints/complaint-stats; commuter: all 403
+      actual:   31 routes x 3 roles as expected
+PASS  T14  MANIBELA is denied an unlisted admin GET route (an ADMIN just gets 404)
+      expected: MANIBELA 403 ROLE_FORBIDDEN; ADMIN 404
+      actual:   MANIBELA 403 ROLE_FORBIDDEN; ADMIN 404
+PASS  T9  Approving an ID writes an audit row with the admin id and a timestamp
+      expected: 200; AuditLog COMMUTER_ID_APPROVED, actorId = approving admin, createdAt within 1 minute
+      actual:   200; row=true, actorMatches=true, actorType=admin, recent=true
+PASS  T10  Empty password and SQL-injection strings are rejected (no 5xx, no token)
+      expected: each 4xx, no token
+      actual:   empty-pw 400, injection-mobile 404, injection-email 400
+PASS  T11  Old token stops working once the account is deactivated
+      expected: before 200; after 401 ACCOUNT_DEACTIVATED
+      actual:   before 200; after 401 ACCOUNT_DEACTIVATED
+PASS  T12  Login rate limit: 21st request in 15 minutes is throttled
+      expected: attempts 1-20 not 429; attempt 21 is 429
+      actual:   first 429 at attempt 21 of 22
+
+13/13 passed

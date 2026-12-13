@@ -113,6 +113,22 @@ const MANIBELA_WRITES: RegExp[] = [
   /^\/complaints\/[^/]+\/status$/,
   /^\/trips\/[^/]+\/review$/,
 ];
+/** GET paths MANIBELA may read (control C2, risk R3). Deny by default: a
+ * new admin GET route is closed to MANIBELA until it is added here, so a
+ * future route can't be exposed by accident. This list is every GET route
+ * the admin site used for MANIBELA when it was written; /admins is
+ * deliberately absent. Whether MANIBELA should see ID/license photos and
+ * bulk exports at all is a data-minimization question for the client. */
+export const MANIBELA_READS: RegExp[] = [
+  /^\/(me|stats|activity|trends|jeepneys|driver-stats|commuter-stats|demand-signals|jeepney-stats)$/,
+  /^\/(drivers|commuters)$/,
+  /^\/(drivers|commuters)\/[^/]+(\/trips)?$/,
+  /^\/trips(\/active)?$/,
+  /^\/(onboard-passengers|complaint-stats|id-types|hotlines|notifications)$/,
+  /^\/complaints(\/[^/]+)?$/,
+  /^\/operations-report(\/export)?$/,
+  /^\/export\/(drivers|commuters|trips|complaints)$/,
+];
 const OPERATOR_PATHS: RegExp[] = [
   /^\/me(\/password)?$/,
   // Handlers behind these scope their data to the operator's own drivers.
@@ -154,7 +170,8 @@ export async function adminRoleGuard(req: Request, res: Response, next: NextFunc
   }
   if (admin.role === 'MANIBELA') {
     const isWrite = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
-    if (/^\/admins(\/|$)/.test(path) || (isWrite && !MANIBELA_WRITES.some((p) => p.test(path)))) {
+    const readAllowed = MANIBELA_READS.some((p) => p.test(path));
+    if (/^\/admins(\/|$)/.test(path) || (isWrite && !MANIBELA_WRITES.some((p) => p.test(path))) || (!isWrite && !readAllowed)) {
       res.status(403).json({ error: 'MANIBELA accounts have read-only access here.', code: 'ROLE_FORBIDDEN' });
       return;
     }
